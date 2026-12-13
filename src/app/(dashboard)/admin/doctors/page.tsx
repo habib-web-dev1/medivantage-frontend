@@ -38,10 +38,12 @@ const fadeUp: Variants = {
 export default function AdminDoctorsPage() {
   const qc = useQueryClient();
   const [search, setSearch] = useState("");
-  const [filter, setFilter] = useState<"all" | "verified" | "pending">("all");
+  const [filter, setFilter] = useState<"all" | "verified" | "pending">(
+    "pending",
+  );
   const [expanded, setExpanded] = useState<string | null>(null);
 
-  const { data, isLoading } = useQuery<DoctorsResponse>({
+  const { data, isLoading, isError, refetch } = useQuery<DoctorsResponse>({
     queryKey: ["admin-all-doctors"],
     queryFn: () =>
       apiClient.get("/doctors?verified=all&active=all").then((r) => r.data),
@@ -54,6 +56,7 @@ export default function AdminDoctorsPage() {
       qc.invalidateQueries({ queryKey: ["admin-all-doctors"] });
       qc.invalidateQueries({ queryKey: ["admin-stats"] });
       qc.invalidateQueries({ queryKey: ["unverified-doctors"] });
+      qc.invalidateQueries({ queryKey: ["doctors"] });
     },
   });
 
@@ -103,7 +106,7 @@ export default function AdminDoctorsPage() {
       </div>
 
       {/* Filters */}
-      <div className="flex flex-col sm:flex-row gap-3">
+      <div className="flex flex-col flex-wrap sm:flex-row gap-3">
         <div className="relative flex-1">
           <Search className="absolute left-3.5 top-3 w-4 h-4 text-slate-400" />
           <input
@@ -136,7 +139,16 @@ export default function AdminDoctorsPage() {
       </div>
 
       {/* Table */}
-      {isLoading ? (
+      {verifyMutation.isError && (
+        <p role="alert" className="text-sm text-red-600">
+          Change failed. Please retry.
+        </p>
+      )}
+      {isError ? (
+        <button className="min-h-11 underline" onClick={() => refetch()}>
+          Unable to load doctors. Retry
+        </button>
+      ) : isLoading ? (
         <SkeletonTable rows={6} />
       ) : filtered.length === 0 ? (
         <div className="bg-white dark:bg-slate-900 border border-dashed border-slate-300 dark:border-slate-700 rounded-2xl p-16 text-center">
@@ -149,7 +161,7 @@ export default function AdminDoctorsPage() {
       ) : (
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden">
           {/* Table header */}
-          <div className="grid grid-cols-[2fr_1.5fr_1fr_1fr_auto] gap-4 px-5 py-3 bg-slate-50 dark:bg-slate-950 border-b border-slate-200 dark:border-slate-800">
+          <div className="hidden xl:grid grid-cols-[2fr_1.5fr_1fr_1fr_auto] gap-4 px-5 py-3 bg-slate-50 dark:bg-slate-950 border-b border-slate-200 dark:border-slate-800">
             {["Doctor", "Specialization", "Experience", "Status", "Action"].map(
               (h) => (
                 <p
@@ -176,7 +188,7 @@ export default function AdminDoctorsPage() {
                   animate="show"
                 >
                   {/* Main row */}
-                  <div className="grid grid-cols-[2fr_1.5fr_1fr_1fr_auto] gap-4 items-center px-5 py-4 hover:bg-slate-50 dark:hover:bg-slate-800/40 transition">
+                  <div className="grid min-w-0 grid-cols-1 sm:grid-cols-2 xl:grid-cols-[2fr_1.5fr_1fr_1fr_auto] gap-3 items-center px-5 py-4 hover:bg-slate-50 dark:hover:bg-slate-800/40 transition">
                     {/* Doctor info */}
                     <div className="flex items-center gap-3 min-w-0">
                       <div className="w-9 h-9 bg-indigo-500/10 rounded-xl flex items-center justify-center shrink-0">

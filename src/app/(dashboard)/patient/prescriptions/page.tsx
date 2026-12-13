@@ -60,14 +60,15 @@ export default function PatientPrescriptionsPage() {
           {prescriptions.map((appt) => (
             <div
               key={appt._id}
-              className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 flex items-center justify-between gap-4"
+              className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
             >
               <div className="space-y-1">
                 <p className="font-bold text-sm">
                   Dr. {appt.doctor?.firstName} {appt.doctor?.lastName}
                 </p>
                 <p className="text-xs text-slate-400">
-                  Issued:{" "}
+                  Visit {new Date(appt.appointmentDate).toLocaleDateString()} ·
+                  Issued{" "}
                   {appt.prescription?.issuedAt
                     ? new Date(appt.prescription.issuedAt).toLocaleDateString()
                     : "—"}

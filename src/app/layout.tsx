@@ -4,8 +4,8 @@ import Providers from "@/components/providers/Providers";
 import GlobalNavbar from "@/components/shared/GlobalNavbar";
 
 export const metadata: Metadata = {
-  title: "MediVantage - Advanced Diagnostic Portal",
-  description: "AI-Driven Diagnostics, Human-Centered Care",
+  title: "MediVantage - Appointments and prescriptions",
+  description: "Book a consultation, follow a visit and access prescriptions.",
 };
 
 export default function RootLayout({
@@ -39,7 +39,7 @@ export default function RootLayout({
       <body className="transition-colors duration-300">
         <Providers>
           <GlobalNavbar />
-          <main className="min-h-screen pt-20">{children}</main>
+          <main className="min-h-screen">{children}</main>
         </Providers>
       </body>
     </html>

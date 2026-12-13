@@ -30,7 +30,7 @@ function isActive(prescriptionDate: string, duration: string): boolean {
 }
 
 function getTakenKey(userId: string, medicineId: string): string {
-  const today = new Date().toISOString().split("T")[0];
+  const today = new Date().toLocaleDateString("sv-SE");
   return `medivantage:tracker:${userId}:${medicineId}:${today}`;
 }
 
@@ -41,30 +41,37 @@ export function MedicineTrackerItem({
   const active = isActive(entry.prescriptionDate, entry.duration);
   const storageKey = getTakenKey(userId, entry.medicineId);
 
-  const [takenToday, setTakenToday] = useState(
-    () =>
-      typeof window !== "undefined" &&
-      localStorage.getItem(storageKey) === "true",
-  );
+  const [takenKey, setTakenKey] = useState("");
+  const takenToday = takenKey === storageKey;
 
-  // Listen for storage events from other components
   useEffect(() => {
-    const handleStorage = () => {
-      setTakenToday(localStorage.getItem(storageKey) === "true");
+    const update = () => {
+      const key = getTakenKey(userId, entry.medicineId);
+      setTakenKey(localStorage.getItem(key) === "true" ? key : "");
     };
-    window.addEventListener("storage", handleStorage);
-    return () => window.removeEventListener("storage", handleStorage);
-  }, [storageKey]);
+    update();
+    const timer = window.setInterval(update, 30000);
+    window.addEventListener("focus", update);
+    window.addEventListener("storage", update);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("focus", update);
+      window.removeEventListener("storage", update);
+    };
+  }, [userId, entry.medicineId]);
 
   const markTaken = () => {
+    const storageKey = getTakenKey(userId, entry.medicineId);
+
     localStorage.setItem(storageKey, "true");
-    setTakenToday(true);
+    setTakenKey(storageKey);
     window.dispatchEvent(new Event("storage"));
   };
 
   return (
-    <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 flex items-center justify-between gap-4">
+    <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
       <div className="space-y-1">
+        <p className="text-xs">Checkmarks are saved on this device only.</p>
         <div className="flex items-center gap-2">
           <p className="font-bold text-sm">{entry.name}</p>
           <span

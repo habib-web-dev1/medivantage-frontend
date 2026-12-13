@@ -24,6 +24,7 @@ export function DownloadPrescription({
   className = "",
   label = "Download PDF",
 }: DownloadPrescriptionProps) {
+  const [failed, setFailed] = useState(false);
   const [loading, setLoading] = useState(false);
 
   const isBackendUrl =
@@ -36,10 +37,11 @@ export function DownloadPrescription({
       return;
     }
 
+    setFailed(false);
     setLoading(true);
     try {
       // Extract the path after /api/v1 so axios uses the configured baseURL
-      const urlObj = new URL(pdfUrl);
+      const urlObj = new URL(pdfUrl, window.location.origin);
       const apiPath = urlObj.pathname.replace(/^\/api\/v1/, "");
 
       const response = await apiClient.get(apiPath, {
@@ -59,7 +61,7 @@ export function DownloadPrescription({
       document.body.removeChild(link);
       URL.revokeObjectURL(objectUrl);
     } catch {
-      alert("Failed to download prescription. Please try again.");
+      setFailed(true);
     } finally {
       setLoading(false);
     }
@@ -76,7 +78,7 @@ export function DownloadPrescription({
       ) : (
         <Download className="w-3.5 h-3.5" />
       )}
-      {label}
+      {failed ? "Download failed · Retry" : label}
     </button>
   );
 }

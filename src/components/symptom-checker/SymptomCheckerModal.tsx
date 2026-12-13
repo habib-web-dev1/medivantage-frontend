@@ -235,25 +235,13 @@ function SymptomCheckerContent({
                               {result.emergencyLevel.toUpperCase()}
                             </span>
                           </div>
-                          <div className="flex items-center gap-2">
-                            <div className="flex-1 h-1.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
-                              <div
-                                className="h-full bg-blue-500 rounded-full"
-                                style={{ width: `${result.probabilityMatch}%` }}
-                              />
-                            </div>
-                            <span className="text-xs font-black text-blue-500">
-                              {result.probabilityMatch}%
-                            </span>
-                          </div>
-                          {result.suggestedMedicines.length > 0 && (
-                            <p className="text-xs text-slate-400">
-                              Suggested:{" "}
-                              {result.suggestedMedicines
-                                .map((m) => m.brandName)
-                                .join(", ")}
-                            </p>
-                          )}
+                          <p className="text-sm">
+                            {result.matchedSymptoms?.length
+                              ? "Shared symptoms: " +
+                                result.matchedSymptoms.join(", ")
+                              : "Some symptoms overlap."}{" "}
+                            This comparison cannot establish a diagnosis.
+                          </p>
                         </div>
                       ))}
                     </div>

@@ -1,5 +1,6 @@
 "use client";
-import { useState } from "react";
+import { useDirectory } from "@/hooks/useDirectory";
+import { Suspense } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
@@ -10,7 +11,6 @@ import {
   Calendar,
   BadgeCheck,
   Briefcase,
-  Star,
   RefreshCw,
 } from "lucide-react";
 import { apiClient } from "@/lib/axios";
@@ -22,19 +22,7 @@ interface DoctorsResponse {
   data: User[];
 }
 
-const SPECIALTIES = [
-  "All",
-  "Cardiology",
-  "Pulmonology",
-  "Endocrinology",
-  "Gastroenterology",
-  "Neurology",
-  "Orthopedics",
-  "Pediatrics",
-  "Dermatology",
-  "Psychiatry",
-  "General Practice",
-];
+import { useAuthStore } from "@/store/authStore";
 
 const SPECIALTY_COLORS: Record<string, string> = {
   Cardiology: "bg-rose-500/10 text-rose-500",
@@ -59,9 +47,23 @@ const AVATAR_COLORS = [
 ];
 
 export default function DoctorsPage() {
+  return (
+    <Suspense>
+      <Directory />
+    </Suspense>
+  );
+}
+
+function Directory() {
   const router = useRouter();
-  const [search, setSearch] = useState("");
-  const [activeSpecialty, setActiveSpecialty] = useState("All");
+  const {
+    search,
+    category: activeSpecialty,
+    setSearch,
+    setCategory: setActiveSpecialty,
+    clear,
+    page,
+  } = useDirectory();
 
   const { data, isLoading, isError, refetch } = useQuery<DoctorsResponse>({
     queryKey: ["doctors"],
@@ -71,6 +73,10 @@ export default function DoctorsPage() {
 
   const allDoctors = data?.data ?? [];
 
+  const specialties = ["All", ...new Set(allDoctors.map(doctor =>
+    doctor.doctorProfile?.specialization || "General Practice"
+  ))];
+
   const filtered = allDoctors.filter((d) => {
     const matchSearch =
       !search ||
@@ -79,13 +85,13 @@ export default function DoctorsPage() {
         .includes(search.toLowerCase());
     const matchSpec =
       activeSpecialty === "All" ||
-      d.doctorProfile?.specialization === activeSpecialty;
+      (d.doctorProfile?.specialization || "General Practice") === activeSpecialty;
     return matchSearch && matchSpec;
   });
 
   const handleBook = (doctorId: string) => {
-    sessionStorage.setItem("selectedDoctorId", doctorId);
-    router.push("/patient/bookings");
+    const target = "/patient/bookings?doctorId=" + encodeURIComponent(doctorId);
+    router.push(useAuthStore.getState().user ? target : "/login?from=" + encodeURIComponent(target));
   };
 
   return (
@@ -99,11 +105,19 @@ export default function DoctorsPage() {
         <h1 className="text-3xl font-black tracking-tight">Find a Doctor</h1>
         <p className="text-sm text-slate-400 mt-1">
           {allDoctors.length > 0
-            ? `${allDoctors.length} verified practitioners ready to help.`
+            ? `${allDoctors.length} verified practitioner${allDoctors.length === 1 ? "" : "s"} available.`
             : "Browse verified practitioners and book a consultation."}
         </p>
       </motion.div>
 
+      {(search || activeSpecialty !== "All" || page > 1) && (
+        <button
+          onClick={clear}
+          className="min-h-11 text-sm font-semibold underline"
+        >
+          Clear filters
+        </button>
+      )}
       {/* Search */}
       <motion.div
         initial={{ opacity: 0, y: 12 }}
@@ -128,7 +142,7 @@ export default function DoctorsPage() {
         transition={{ delay: 0.15 }}
         className="flex gap-2 flex-wrap"
       >
-        {SPECIALTIES.map((s, i) => (
+        {specialties.map((s, i) => (
           <motion.button
             key={s}
             initial={{ opacity: 0, scale: 0.85 }}
@@ -239,12 +253,6 @@ export default function DoctorsPage() {
                         <Stethoscope className="w-2.5 h-2.5" />
                         {doctor.doctorProfile?.specialization ??
                           "General Practice"}
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-0.5 shrink-0">
-                      <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
-                      <span className="text-xs font-bold text-slate-600 dark:text-slate-300">
-                        4.9
                       </span>
                     </div>
                   </div>

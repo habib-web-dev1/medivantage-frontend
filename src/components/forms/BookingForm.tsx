@@ -1,6 +1,6 @@
 "use client";
 import { useState, useEffect } from "react";
-import { useForm } from "react-hook-form";
+import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import {
@@ -23,6 +23,7 @@ interface DoctorsResponse {
 }
 
 interface BookingFormProps {
+  initialDoctorId?: string;
   initialSymptoms?: string[];
   onSuccess?: () => void;
 }
@@ -36,7 +37,11 @@ const STEPS = [
   { label: "Confirm", icon: ClipboardList },
 ];
 
-export function BookingForm({ initialSymptoms, onSuccess }: BookingFormProps) {
+export function BookingForm({
+  initialDoctorId = "",
+  initialSymptoms,
+  onSuccess,
+}: BookingFormProps) {
   const [step, setStep] = useState(0);
   const [selectedDate, setSelectedDate] = useState("");
   const [selectedTime, setSelectedTime] = useState("");
@@ -44,30 +49,63 @@ export function BookingForm({ initialSymptoms, onSuccess }: BookingFormProps) {
 
   const {
     register,
-    watch,
+    control,
     setValue,
     formState: { errors, isSubmitting },
   } = useForm<BookingInput>({
     resolver: zodResolver(bookingSchema),
     defaultValues: {
-      doctorId: "",
+      doctorId: initialDoctorId,
       appointmentDate: "",
       symptomBrief: initialSymptoms?.join(", ") ?? "",
     },
   });
 
-  const watchedDoctorId = watch("doctorId");
-  const watchedSymptomBrief = watch("symptomBrief");
+  const watchedDoctorId = useWatch({ control, name: "doctorId" });
+  const watchedSymptomBrief = useWatch({ control, name: "symptomBrief" });
 
-  const { data: doctorsData, isLoading: doctorsLoading } =
-    useQuery<DoctorsResponse>({
-      queryKey: ["doctors"],
-      queryFn: () => apiClient.get("/doctors").then((r) => r.data),
-      staleTime: 300_000,
-    });
+  const {
+    data: doctorsData,
+    isLoading: doctorsLoading,
+    isError: doctorsError,
+    refetch: reloadDoctors,
+  } = useQuery<DoctorsResponse>({
+    queryKey: ["doctors"],
+    queryFn: () => apiClient.get("/doctors").then((r) => r.data),
+    staleTime: 300_000,
+  });
 
   const doctors = doctorsData?.data ?? [];
   const selectedDoctor = doctors.find((d) => d.id === watchedDoctorId);
+
+  const busy = useQuery<string[]>({
+    queryKey: ["busy", watchedDoctorId, selectedDate],
+    enabled: Boolean(selectedDoctor && selectedDate),
+    queryFn: async () =>
+      (
+        await apiClient.get("/patient/appointments/busy", {
+          params: {
+            doctorId: watchedDoctorId,
+            start: new Date(selectedDate + "T00:00").toISOString(),
+          },
+        })
+      ).data.data,
+    staleTime: 0,
+  });
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 30000);
+    return () => clearInterval(timer);
+  }, []);
+  const available = (slot: string) => {
+    const date = new Date(selectedDate + "T" + slot);
+    return Boolean(
+      slot &&
+        busy.data &&
+        date.getTime() > now &&
+        !busy.data.includes(date.toISOString()),
+    );
+  };
 
   // Combine date + time into ISO string for the form field
   useEffect(() => {
@@ -90,8 +128,6 @@ export function BookingForm({ initialSymptoms, onSuccess }: BookingFormProps) {
           doctorId: payload.doctorId,
           appointmentDate: payload.appointmentDate,
           symptoms,
-          // Keep the raw brief as the AI diagnosis hint
-          aiDiagnosis: payload.symptomBrief,
         })
         .then((r) => r.data);
     },
@@ -102,22 +138,43 @@ export function BookingForm({ initialSymptoms, onSuccess }: BookingFormProps) {
       const message =
         (err as { response?: { data?: { message?: string } } })?.response?.data
           ?.message ?? "Failed to book appointment. Please try again.";
+      if (
+        (err as { response?: { status?: number } }).response?.status === 409
+      ) {
+        setSelectedTime("");
+        setStep(1);
+        void busy.refetch();
+      }
       setSubmitError(message);
     },
   });
 
-  const today = new Date().toISOString().split("T")[0]!;
+  const today = new Date(now).toLocaleDateString("sv-SE");
 
-  const canProceedStep0 = !!watchedDoctorId;
-  const canProceedStep1 = !!selectedDate && !!selectedTime;
+  const canProceedStep0 = !!selectedDoctor;
+  const canProceedStep1 = available(selectedTime);
   const canProceedStep2 = watchedSymptomBrief.trim().length > 0;
 
   const canProceed = [canProceedStep0, canProceedStep1, canProceedStep2, true];
 
   return (
     <div className="space-y-6">
-      {/* Step indicator */}
-      <div className="flex items-center gap-2">
+      {watchedDoctorId && doctorsData && !selectedDoctor && (
+        <p role="alert">That doctor is unavailable. Please choose another.</p>
+      )}
+      {step === 1 && (
+        <div role="status" className="mb-4 text-sm">
+          {Intl.DateTimeFormat().resolvedOptions().timeZone}
+          {busy.isFetching && " · Checking availability…"}
+          {busy.isError && (
+            <button type="button" onClick={() => busy.refetch()}>
+              Could not load times. Retry
+            </button>
+          )}
+          {submitError && <p>{submitError}</p>}
+        </div>
+      )}
+      <div className="flex flex-wrap items-center gap-1">
         {STEPS.map((s, i) => {
           const Icon = s.icon;
           const active = i === step;
@@ -125,7 +182,7 @@ export function BookingForm({ initialSymptoms, onSuccess }: BookingFormProps) {
           return (
             <div key={s.label} className="flex items-center gap-2">
               <div
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition ${
+                className={`flex items-center gap-1.5 px-2 py-1.5 rounded-xl text-xs font-bold transition ${
                   active
                     ? "bg-blue-500 text-white"
                     : done
@@ -138,7 +195,9 @@ export function BookingForm({ initialSymptoms, onSuccess }: BookingFormProps) {
                 ) : (
                   <Icon className="w-3 h-3" />
                 )}
-                {s.label}
+                <span className={active ? "" : "hidden sm:inline"}>
+                  {s.label}
+                </span>
               </div>
               {i < STEPS.length - 1 && (
                 <ChevronRight className="w-3 h-3 text-slate-300 shrink-0" />
@@ -158,7 +217,11 @@ export function BookingForm({ initialSymptoms, onSuccess }: BookingFormProps) {
             <div className="flex items-center gap-2 text-slate-400 text-sm py-4">
               <Loader2 className="w-4 h-4 animate-spin" /> Loading doctors...
             </div>
-          ) : doctors.length === 0 ? (
+          ) : doctorsError ? (
+            <button type="button" onClick={() => reloadDoctors()}>
+              Could not load doctors. Retry
+            </button>
+          ) : !doctors.length ? (
             <p className="text-sm text-slate-400">No doctors available.</p>
           ) : (
             <div className="grid gap-2">
@@ -166,7 +229,11 @@ export function BookingForm({ initialSymptoms, onSuccess }: BookingFormProps) {
                 <button
                   key={doc.id}
                   type="button"
-                  onClick={() => setValue("doctorId", doc.id)}
+                  aria-pressed={watchedDoctorId === doc.id}
+                  onClick={() => {
+                    setSelectedTime("");
+                    setValue("doctorId", doc.id);
+                  }}
                   className={`w-full text-left p-4 rounded-2xl border transition ${
                     watchedDoctorId === doc.id
                       ? "border-blue-500 bg-blue-500/5"
@@ -207,10 +274,14 @@ export function BookingForm({ initialSymptoms, onSuccess }: BookingFormProps) {
               Date
             </label>
             <input
+              aria-label="Visit date"
               type="date"
               min={today}
               value={selectedDate}
-              onChange={(e) => setSelectedDate(e.target.value)}
+              onChange={(e) => {
+                setSelectedTime("");
+                setSelectedDate(e.target.value);
+              }}
               className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:border-blue-500 transition"
             />
           </div>
@@ -223,8 +294,13 @@ export function BookingForm({ initialSymptoms, onSuccess }: BookingFormProps) {
                 <button
                   key={slot}
                   type="button"
-                  onClick={() => setSelectedTime(slot)}
-                  className={`py-2 rounded-xl text-sm font-bold border transition ${
+                  disabled={!available(slot)}
+                  style={{ opacity: available(slot) ? 1 : 0.4 }}
+                  onClick={() => {
+                    setSubmitError("");
+                    setSelectedTime(slot);
+                  }}
+                  className={`min-h-11 py-2 rounded-xl text-sm font-bold border transition ${
                     selectedTime === slot
                       ? "bg-blue-500 text-white border-blue-500"
                       : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:border-blue-300"
@@ -252,7 +328,7 @@ export function BookingForm({ initialSymptoms, onSuccess }: BookingFormProps) {
           <textarea
             {...register("symptomBrief")}
             rows={5}
-            placeholder="Describe your symptoms in detail..."
+            placeholder="Reason for visit. For a demo, enter Sample follow-up."
             className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:border-blue-500 transition resize-none"
           />
           {errors.symptomBrief && (
@@ -292,7 +368,10 @@ export function BookingForm({ initialSymptoms, onSuccess }: BookingFormProps) {
                 {selectedDate
                   ? new Date(
                       `${selectedDate}T${selectedTime}:00`,
-                    ).toLocaleString()
+                    ).toLocaleString(undefined, {
+                      dateStyle: "medium",
+                      timeStyle: "long",
+                    })
                   : "—"}
               </span>
             </div>
@@ -310,7 +389,7 @@ export function BookingForm({ initialSymptoms, onSuccess }: BookingFormProps) {
             </div>
           )}
 
-          {(mutation.isError || submitError) && (
+          {submitError && (
             <p className="text-sm text-red-500 font-medium">
               {submitError || "Failed to book appointment. Please try again."}
             </p>
@@ -323,8 +402,8 @@ export function BookingForm({ initialSymptoms, onSuccess }: BookingFormProps) {
         <button
           type="button"
           onClick={() => setStep((s) => s - 1)}
-          disabled={step === 0}
-          className="flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-bold text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 transition disabled:opacity-0 disabled:pointer-events-none"
+          disabled={step === 0 || mutation.isPending}
+          className="flex min-h-11 items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-bold text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 transition disabled:opacity-0 disabled:pointer-events-none"
         >
           <ChevronLeft className="w-4 h-4" /> Back
         </button>
@@ -334,7 +413,7 @@ export function BookingForm({ initialSymptoms, onSuccess }: BookingFormProps) {
             type="button"
             onClick={() => setStep((s) => s + 1)}
             disabled={!canProceed[step]}
-            className="flex items-center gap-1.5 px-5 py-2 bg-blue-500 text-white rounded-xl text-sm font-bold hover:bg-blue-600 transition disabled:opacity-50 disabled:cursor-not-allowed"
+            className="flex min-h-11 items-center gap-1.5 px-5 py-2 bg-blue-500 text-white rounded-xl text-sm font-bold hover:bg-blue-600 transition disabled:opacity-50 disabled:cursor-not-allowed"
           >
             Next <ChevronRight className="w-4 h-4" />
           </button>
@@ -358,6 +437,12 @@ export function BookingForm({ initialSymptoms, onSuccess }: BookingFormProps) {
                 return;
               }
 
+              if (!available(selectedTime)) {
+                setStep(1);
+                setSelectedTime("");
+                setSubmitError("Choose another available time.");
+                return;
+              }
               setSubmitError("");
               mutation.mutate({
                 doctorId: watchedDoctorId,
@@ -366,7 +451,7 @@ export function BookingForm({ initialSymptoms, onSuccess }: BookingFormProps) {
               });
             }}
             disabled={isSubmitting || mutation.isPending || mutation.isSuccess}
-            className="flex items-center gap-1.5 px-5 py-2 bg-blue-500 text-white rounded-xl text-sm font-bold hover:bg-blue-600 transition disabled:opacity-60"
+            className="flex min-h-11 items-center gap-1.5 px-5 py-2 bg-blue-500 text-white rounded-xl text-sm font-bold hover:bg-blue-600 transition disabled:opacity-60"
           >
             {isSubmitting || mutation.isPending ? (
               <>

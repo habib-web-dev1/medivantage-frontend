@@ -10,7 +10,7 @@
   <img src="https://img.shields.io/badge/Deployed-Vercel-000000?style=flat-square&logo=vercel&logoColor=white" />
 </p>
 
-> A modern, AI-driven healthcare platform built with Next.js 16. Patients book appointments and download prescriptions. Doctors manage their queue and issue digital prescriptions. Admins oversee the entire platform.
+> A modern, healthcare platform built with Next.js 16. Patients book appointments and download prescriptions. Doctors manage their queue and issue digital prescriptions. Admins oversee the entire platform.
 
 ---
 
@@ -42,7 +42,7 @@
 
 ## Features
 
-- **AI Symptom Checker** — Patients describe symptoms and get AI-powered preliminary diagnoses before booking
+- **Rule-based Symptom Checker** — Patients describe symptoms and get informational symptom matches before booking
 - **Doctor Discovery** — Browse and filter verified doctors by specialization (public, no login required)
 - **Appointment Booking** — 4-step guided booking flow: select doctor → pick date/time → describe symptoms → confirm
 - **Digital Prescriptions** — Doctors issue prescriptions with PDF download support; patients access from their dashboard
@@ -93,7 +93,7 @@ medivantage-frontend/
 │   │   │   │   ├── bookings/   # Appointment management
 │   │   │   │   ├── prescriptions/ # PDF prescription downloads
 │   │   │   │   ├── medicines/  # Personal medicine tracker
-│   │   │   │   └── symptoms/   # AI symptom checker
+│   │   │   │   └── symptoms/   # Rule-based symptom checker
 │   │   │   ├── doctor/         # Doctor dashboard and sub-pages
 │   │   │   │   ├── page.tsx    # Appointment queue
 │   │   │   │   └── appointments/[id]/prescribe/ # Prescription issuer
@@ -113,7 +113,7 @@ medivantage-frontend/
 │   │   ├── providers/          # QueryClient, ThemeProvider
 │   │   ├── shared/             # Navbar, NotificationBell, DownloadPrescription
 │   │   ├── skeletons/          # Loading skeleton components
-│   │   └── symptom-checker/    # AI symptom checker modal
+│   │   └── symptom-checker/    # Rule-based symptom checker modal
 │   ├── hooks/
 │   │   ├── useSocket.ts        # Socket.io connection hook
 │   │   └── useNotifications.ts # Notification state management
@@ -281,6 +281,14 @@ docker compose up --build
 
 ---
 
+## Portfolio walkthrough
+
+Run `npm ci`, set NEXT_PUBLIC_API_URL to the API base including /api/v1, then run `npm run dev`. The sample visit on / works independently of the API. Switch to Doctor, confirm the request, switch back to Patient and open the earlier visit for the fictional PDF.
+
+For a fresh demo API, follow the backend README to seed medivantage_demo. Set NEXT_PUBLIC_DEMO_FIXTURES=true in .env.local before starting or building to use those fictional accounts. Without this setting the existing demo accounts remain selected. Use separate browser profiles when comparing live patient and doctor dashboards. Enter only fictional data.
+
+Run `npm test`, `npm run lint` and `npm run build` for release checks.
+
 ## CI/CD
 
 Continuous integration is handled by **GitHub Actions** (`.github/workflows/ci.yml`).
@@ -298,9 +306,9 @@ push to main
 
 | Job          | Trigger        | Steps                               |
 | ------------ | -------------- | ----------------------------------- |
-| `test-build` | push to `main` | checkout → setup Node 24 → `npm ci` |
+| `test-build` | push to `main` | checkout → setup Node 24 → install → test → lint → build |
 
-> The pipeline validates that the dependency tree installs cleanly on every push. A full build and Docker publish step can be added when a Docker Hub or GHCR secret is configured (see the backend pipeline for reference).
+> CI checks the frontend on pushes to main. Publishing is separate.
 
 ---
 
@@ -356,3 +364,5 @@ This project is for portfolio and demonstration purposes.
 <div align="center">
   Built with ❤️ by <a href="https://github.com/habib-web-dev1">habib-web-dev1</a>
 </div>
+
+See the [portfolio polish plan and verification record](docs/portfolio-polish.md).

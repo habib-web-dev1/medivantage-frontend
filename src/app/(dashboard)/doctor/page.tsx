@@ -1,4 +1,6 @@
 "use client";
+import { VisitTimeline } from "@/components/dashboard/VisitTimeline";
+import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   AlertCircle,
@@ -107,7 +109,7 @@ export default function DoctorDashboard() {
   });
 
   const appointments = data?.data ?? [];
-  const sorted = [...appointments].sort(
+  const ordered = [...appointments].sort(
     (a, b) =>
       new Date(a.appointmentDate).getTime() -
       new Date(b.appointmentDate).getTime(),
@@ -126,6 +128,15 @@ export default function DoctorDashboard() {
     );
   });
 
+  const groups = {
+    Pending: ordered.filter((a) => a.status === "pending"),
+    "Today · confirmed": ordered.filter(
+      (a) => a.status === "confirmed" && today.includes(a),
+    ),
+    All: ordered,
+  };
+  const [queue, setQueue] = useState<keyof typeof groups>("All");
+  const sorted = groups[queue];
   const stats = [
     {
       label: "Today",
@@ -252,6 +263,19 @@ export default function DoctorDashboard() {
             </span>
           </div>
 
+          <div className="flex flex-wrap gap-2">
+            {(Object.keys(groups) as Array<keyof typeof groups>).map((key) => (
+              <button
+                key={key}
+                aria-pressed={queue === key}
+                onClick={() => setQueue(key)}
+                className="min-h-11 rounded-lg border border-slate-300 px-3 text-sm font-semibold aria-pressed:bg-sky-700 aria-pressed:text-white"
+              >
+                {key} ({groups[key].length})
+              </button>
+            ))}
+          </div>
+          {statusMutation.isError && <p role="alert">Could not update this visit. Check the queue and try again.</p>}
           {isLoading && <SkeletonList count={4} />}
 
           {isError && (
@@ -274,7 +298,9 @@ export default function DoctorDashboard() {
           {!isLoading && !isError && sorted.length === 0 && (
             <div className="bg-white dark:bg-slate-900 border border-dashed border-slate-300 dark:border-slate-700 rounded-2xl p-12 text-center">
               <Calendar className="w-10 h-10 text-slate-300 mx-auto mb-3" />
-              <p className="font-bold text-slate-500">No appointments yet</p>
+              <p className="font-bold text-slate-500">
+                No appointments in this view
+              </p>
               <p className="text-xs text-slate-400 mt-1">
                 Patients will appear here once they book with you.
               </p>
@@ -346,14 +372,15 @@ export default function DoctorDashboard() {
                         {appt.aiDiagnostics.aiSuggestedPreliminaryDiagnosis && (
                           <p className="text-xs text-indigo-500 font-medium mt-2 flex items-center gap-1">
                             <TrendingUp className="w-3 h-3" />
-                            AI:{" "}
+                            Reported context:{" "}
                             {appt.aiDiagnostics.aiSuggestedPreliminaryDiagnosis}
                           </p>
                         )}
                       </div>
                     ) : null}
 
-                    <div className="flex items-center gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                    <VisitTimeline status={appt.status} />
+                    <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
                       {appt.status === "pending" && (
                         <>
                           <button
@@ -364,7 +391,7 @@ export default function DoctorDashboard() {
                               })
                             }
                             disabled={statusMutation.isPending}
-                            className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-500 text-white rounded-xl text-xs font-bold hover:bg-emerald-600 transition disabled:opacity-50"
+                            className="flex min-h-11 items-center gap-1.5 px-3 py-2 bg-emerald-700 text-white rounded-xl text-sm font-bold hover:bg-emerald-800 transition disabled:opacity-50"
                           >
                             {statusMutation.isPending ? (
                               <Loader2 className="w-3 h-3 animate-spin" />
@@ -381,7 +408,7 @@ export default function DoctorDashboard() {
                               })
                             }
                             disabled={statusMutation.isPending}
-                            className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 dark:bg-slate-800 rounded-xl text-xs font-bold hover:bg-slate-200 dark:hover:bg-slate-700 transition disabled:opacity-50"
+                            className="flex min-h-11 items-center gap-1.5 px-3 py-2 bg-slate-100 dark:bg-slate-800 rounded-xl text-xs font-bold hover:bg-slate-200 dark:hover:bg-slate-700 transition disabled:opacity-50"
                           >
                             <X className="w-3 h-3" /> Decline
                           </button>
@@ -391,7 +418,7 @@ export default function DoctorDashboard() {
                         appt.status === "completed") && (
                         <Link
                           href={`/doctor/appointments/${appt._id}/prescribe`}
-                          className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-500 text-white rounded-xl text-xs font-bold hover:bg-indigo-600 transition"
+                          className="flex min-h-11 items-center gap-1.5 px-3 py-2 bg-indigo-500 text-white rounded-xl text-xs font-bold hover:bg-indigo-600 transition"
                         >
                           <FileText className="w-3 h-3" /> Write Prescription
                         </Link>
@@ -414,8 +441,8 @@ export default function DoctorDashboard() {
         <div className="space-y-4">
           {/* Doctor profile card */}
           <motion.div
-            initial={{ opacity: 0, x: 16 }}
-            animate={{ opacity: 1, x: 0 }}
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.3 }}
             className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5"
           >
@@ -470,8 +497,8 @@ export default function DoctorDashboard() {
 
           {/* Today's schedule */}
           <motion.div
-            initial={{ opacity: 0, x: 16 }}
-            animate={{ opacity: 1, x: 0 }}
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.4 }}
             className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5"
           >
@@ -515,8 +542,8 @@ export default function DoctorDashboard() {
 
           {/* Performance */}
           <motion.div
-            initial={{ opacity: 0, x: 16 }}
-            animate={{ opacity: 1, x: 0 }}
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.5 }}
             className="bg-linear-to-br from-indigo-500/10 to-indigo-500/0 border border-indigo-500/20 rounded-2xl p-5"
           >

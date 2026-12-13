@@ -69,7 +69,7 @@ export default function AdminUsersPage() {
     "all" | "active" | "inactive"
   >("all");
 
-  const { data, isLoading } = useQuery<UsersResponse>({
+  const { data, isLoading, isError, refetch } = useQuery<UsersResponse>({
     queryKey: ["admin-users-full"],
     queryFn: () => apiClient.get("/admin/users").then((r) => r.data),
     staleTime: 30_000,
@@ -96,7 +96,9 @@ export default function AdminUsersPage() {
     },
     onSettled: () => {
       qc.invalidateQueries({ queryKey: ["admin-users-full"] });
-      qc.invalidateQueries({ queryKey: ["admin-stats"] });
+      for (const key of ["admin-stats", "admin-users", "doctors", "admin-all-doctors"]) {
+        void qc.invalidateQueries({ queryKey: [key] });
+      }
     },
   });
 
@@ -175,7 +177,7 @@ export default function AdminUsersPage() {
       </div>
 
       {/* Filters row */}
-      <div className="flex flex-col sm:flex-row gap-3">
+      <div className="flex flex-col flex-wrap sm:flex-row gap-3">
         {/* Search */}
         <div className="relative flex-1">
           <Search className="absolute left-3.5 top-3 w-4 h-4 text-slate-400" />
@@ -273,7 +275,16 @@ export default function AdminUsersPage() {
       </div>
 
       {/* Table */}
-      {isLoading ? (
+      {toggleMutation.isError && (
+        <p role="alert" className="text-sm text-red-600">
+          Change failed. Please retry.
+        </p>
+      )}
+      {isError ? (
+        <button className="min-h-11 underline" onClick={() => refetch()}>
+          Unable to load users. Retry
+        </button>
+      ) : isLoading ? (
         <SkeletonTable rows={8} />
       ) : filtered.length === 0 ? (
         <div className="bg-white dark:bg-slate-900 border border-dashed border-slate-300 dark:border-slate-700 rounded-2xl p-16 text-center">
@@ -286,7 +297,7 @@ export default function AdminUsersPage() {
       ) : (
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden">
           {/* Table header */}
-          <div className="grid grid-cols-[2fr_1.5fr_1fr_1fr_auto] gap-4 px-5 py-3 bg-slate-50 dark:bg-slate-950 border-b border-slate-200 dark:border-slate-800">
+          <div className="hidden xl:grid grid-cols-[2fr_1.5fr_1fr_1fr_auto] gap-4 px-5 py-3 bg-slate-50 dark:bg-slate-950 border-b border-slate-200 dark:border-slate-800">
             {["User", "Email", "Role", "Status", "Action"].map((h) => (
               <p
                 key={h}
@@ -309,7 +320,7 @@ export default function AdminUsersPage() {
                   variants={fadeUp}
                   initial="hidden"
                   animate="show"
-                  className="grid grid-cols-[2fr_1.5fr_1fr_1fr_auto] gap-4 items-center px-5 py-3.5 hover:bg-slate-50 dark:hover:bg-slate-800/40 transition"
+                  className="grid min-w-0 grid-cols-1 sm:grid-cols-2 xl:grid-cols-[2fr_1.5fr_1fr_1fr_auto] gap-3 items-center px-5 py-3.5 hover:bg-slate-50 dark:hover:bg-slate-800/40 transition"
                 >
                   {/* User */}
                   <div className="flex items-center gap-3 min-w-0">

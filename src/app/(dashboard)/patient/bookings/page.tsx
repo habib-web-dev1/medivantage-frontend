@@ -1,5 +1,6 @@
 "use client";
-import { useState } from "react";
+import { VisitTimeline } from "@/components/dashboard/VisitTimeline";
+import { Suspense, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Calendar, AlertCircle, X, Plus } from "lucide-react";
 import { apiClient } from "@/lib/axios";
@@ -20,9 +21,28 @@ const STATUS_STYLES: Record<string, string> = {
   cancelled: "bg-slate-500/10 text-slate-400 border-slate-500/20",
 };
 
+import { useSearchParams } from "next/navigation";
+
 export default function PatientBookingsPage() {
+  return (
+    <Suspense>
+      <Bookings />
+    </Suspense>
+  );
+}
+
+function Bookings() {
+  const params = useSearchParams();
+  const doctorId = params.get("doctorId") ?? "";
+  const close = () => {
+    setShowBookingModal(false);
+    window.history.replaceState(null, "", "/patient/bookings");
+  };
+  const [submitted, setSubmitted] = useState(false);
   const qc = useQueryClient();
-  const [showBookingModal, setShowBookingModal] = useState(false);
+  const [showBookingModal, setShowBookingModal] = useState(
+    Boolean(doctorId) || params.get("new") === "1",
+  );
 
   const { data, isLoading, isError, refetch } = useQuery<AppointmentsResponse>({
     queryKey: ["patient-appointments"],
@@ -62,7 +82,7 @@ export default function PatientBookingsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-black">My Bookings</h1>
           <p className="text-sm text-slate-400 mt-1">
@@ -77,6 +97,13 @@ export default function PatientBookingsPage() {
         </button>
       </div>
 
+      {submitted && (
+        <p role="status" className="rounded-xl bg-sky-50 p-4 text-sm text-sky-900 dark:bg-sky-950 dark:text-sky-100">
+          Appointment requested. Check the timeline below for confirmation.
+          <button className="ml-3 underline" onClick={() => setSubmitted(false)}>Dismiss</button>
+        </p>
+      )}
+      {cancelMutation.isError && <p role="alert">Unable to cancel. Refresh the visit and try again.</p>}
       {appointments.length === 0 ? (
         <div className="bg-white dark:bg-slate-900 border border-dashed border-slate-300 dark:border-slate-700 rounded-2xl p-12 text-center space-y-3">
           <Calendar className="w-10 h-10 text-slate-300 mx-auto" />
@@ -109,6 +136,7 @@ export default function PatientBookingsPage() {
                 <p className="text-xs text-slate-400">
                   {new Date(appt.appointmentDate).toLocaleString()}
                 </p>
+                <VisitTimeline status={appt.status} />
                 {appt.aiDiagnostics?.reportedSymptoms?.length ? (
                   <p className="text-xs text-slate-400 italic">
                     Symptoms: {appt.aiDiagnostics.reportedSymptoms.join(", ")}
@@ -143,25 +171,29 @@ export default function PatientBookingsPage() {
       {showBookingModal && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm"
+          onKeyDown={event => { if (event.key === "Escape") close(); }}
           role="dialog"
           aria-modal="true"
           aria-label="Book Appointment"
         >
           <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between p-6 border-b border-slate-100 dark:border-slate-800">
+            <div className="flex items-center justify-between p-4 sm:p-6 border-b border-slate-100 dark:border-slate-800">
               <h2 className="text-lg font-black">Book Appointment</h2>
               <button
-                onClick={() => setShowBookingModal(false)}
+                autoFocus
+                onClick={close}
                 className="p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition"
                 aria-label="Close"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="p-6">
+            <div className="p-3 sm:p-6">
               <BookingForm
+                initialDoctorId={doctorId}
                 onSuccess={() => {
-                  setShowBookingModal(false);
+                  setSubmitted(true);
+                  close();
                   qc.invalidateQueries({ queryKey: ["patient-appointments"] });
                 }}
               />

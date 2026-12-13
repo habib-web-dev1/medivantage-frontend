@@ -1,4 +1,6 @@
 "use client";
+import { useEffect, useState } from "react";
+import { VisitTimeline } from "@/components/dashboard/VisitTimeline";
 import { useQuery } from "@tanstack/react-query";
 import {
   Calendar,
@@ -72,7 +74,7 @@ const fadeUp: Variants = {
 export default function PatientDashboard() {
   const user = useAuthStore((s) => s.user);
 
-  const { data, isLoading } = useQuery<AppointmentsResponse>({
+  const { data, isLoading, isError, refetch } = useQuery<AppointmentsResponse>({
     queryKey: ["patient-appointments"],
     queryFn: () => apiClient.get("/patient/appointments").then((r) => r.data),
     staleTime: 60_000,
@@ -80,9 +82,21 @@ export default function PatientDashboard() {
   });
 
   const appointments = data?.data ?? [];
-  const upcoming = appointments.filter(
-    (a) => a.status === "pending" || a.status === "confirmed",
-  );
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 30000);
+    return () => clearInterval(timer);
+  }, []);
+  const upcoming = appointments
+    .filter(
+      (a) =>
+        (a.status === "pending" || a.status === "confirmed") &&
+        Date.parse(a.appointmentDate) >= now,
+    )
+    .sort(
+      (a, b) => Date.parse(a.appointmentDate) - Date.parse(b.appointmentDate),
+    );
+  const nextVisit = upcoming[0];
   const completed = appointments.filter((a) => a.status === "completed");
   const withPrescriptions = appointments.filter((a) => a.prescription?.pdfUrl);
   const medicineCount = withPrescriptions.reduce(
@@ -175,7 +189,7 @@ export default function PatientDashboard() {
         </div>
         <div className="relative flex items-center gap-3 mt-5">
           <Link
-            href="/patient/bookings"
+            href="/patient/bookings?new=1"
             className="px-4 py-2 bg-white text-medical-600 rounded-xl text-xs font-bold hover:bg-medical-50 transition"
           >
             Book Appointment
@@ -188,6 +202,43 @@ export default function PatientDashboard() {
           </Link>
         </div>
       </motion.div>
+
+      {!isLoading && (
+        <section className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-700 dark:bg-slate-900">
+          <h2 className="text-lg font-bold">Next appointment</h2>
+          {isError ? (
+            <button onClick={() => refetch()}>
+              Could not load visits. Retry
+            </button>
+          ) : nextVisit ? (
+            <>
+              <p className="my-3">
+                Dr. {nextVisit.doctor?.firstName} {nextVisit.doctor?.lastName} ·{" "}
+                {new Date(nextVisit.appointmentDate).toLocaleString(undefined, {
+                  dateStyle: "medium",
+                  timeStyle: "short",
+                })}
+              </p>
+              <VisitTimeline status={nextVisit.status} />
+              <Link
+                href="/patient/bookings"
+                className="text-sm font-semibold underline"
+              >
+                {nextVisit.status === "pending"
+                  ? "Awaiting confirmation · Manage booking"
+                  : "View appointment"}
+              </Link>
+            </>
+          ) : (
+            <p>
+              No upcoming visits.{" "}
+              <Link className="underline" href="/doctors">
+                Find a doctor
+              </Link>
+            </p>
+          )}
+        </section>
+      )}
 
       {/* Stats grid */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
@@ -316,10 +367,10 @@ export default function PatientDashboard() {
 
         {/* Quick actions */}
         <div className="space-y-4">
-          {/* AI Symptom Checker */}
+          {/* Symptom Checker */}
           <motion.div
-            initial={{ opacity: 0, x: 16 }}
-            animate={{ opacity: 1, x: 0 }}
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.3 }}
             className="bg-linear-to-br from-violet-500 to-indigo-600 rounded-2xl p-5 text-white"
           >
@@ -328,15 +379,15 @@ export default function PatientDashboard() {
                 <Brain className="w-4 h-4" />
               </div>
               <div>
-                <p className="font-black text-sm">AI Symptom Checker</p>
+                <p className="font-black text-sm">Symptom Checker</p>
                 <p className="text-violet-200 text-[10px]">
-                  Powered by MediVantage AI
+                  Rule-based matching
                 </p>
               </div>
             </div>
             <p className="text-violet-100 text-xs mb-4 leading-relaxed">
-              Describe your symptoms and get instant AI-powered diagnostic
-              insights before your appointment.
+              Compare reported symptoms with the directory. Matches are
+              informational only.
             </p>
             <Link
               href="/patient/symptoms"
@@ -349,8 +400,8 @@ export default function PatientDashboard() {
 
           {/* Health stats */}
           <motion.div
-            initial={{ opacity: 0, x: 16 }}
-            animate={{ opacity: 1, x: 0 }}
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.4 }}
             className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5"
           >
@@ -405,8 +456,8 @@ export default function PatientDashboard() {
 
           {/* Quick links */}
           <motion.div
-            initial={{ opacity: 0, x: 16 }}
-            animate={{ opacity: 1, x: 0 }}
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.5 }}
             className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5"
           >

@@ -90,6 +90,7 @@ export interface Appointment {
 export interface EngineResult {
   diseaseId: string;
   name: string;
+  matchedSymptoms?: string[];
   probabilityMatch: number;
   description: string;
   precautions: string[];

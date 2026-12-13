@@ -1,4 +1,5 @@
 "use client";
+import { queryClient } from "@/lib/queryClient";
 import React, { Suspense } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -58,6 +59,18 @@ const DEMO_ACCOUNTS = [
 function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const requestedDemo = searchParams.get("demo");
+  const demos = DEMO_ACCOUNTS.map((item) => {
+    const role = item.label.startsWith("Doctor") ? "doctor" : "patient";
+    return {
+      ...item,
+      role,
+      ...(process.env.NEXT_PUBLIC_DEMO_FIXTURES === "true"
+        ? { email: role + "@example.com", password: "ExampleVisit42!" }
+        : {}),
+    };
+  });
+  const preferred = demos.find((item) => item.role === requestedDemo);
   const fromPath = searchParams.get("from");
   const { setAccessToken, setUser } = useAuthStore();
 
@@ -69,6 +82,10 @@ function LoginForm() {
     setError,
   } = useForm<LoginInput>({
     resolver: zodResolver(loginSchema),
+    defaultValues: preferred && {
+      email: preferred.email,
+      password: preferred.password,
+    },
   });
 
   const handleLogin = async (data: LoginInput) => {
@@ -76,17 +93,25 @@ function LoginForm() {
       const res = await apiClient.post<LoginResponse>("/auth/login", data);
       const { accessToken, data: user } = res.data;
 
+      queryClient.clear();
       setAccessToken(accessToken);
       setUser(user);
 
       setRoleCookie(user.role);
+      if (demos.some(item => item.email === user.email && item.role === user.role)) {
+        sessionStorage.setItem("demoVisitor", user.id);
+      } else {
+        sessionStorage.removeItem("demoVisitor");
+      }
 
       const roleRoutes: Record<string, string> = {
         patient: "/patient",
         doctor: "/doctor",
         admin: "/admin",
       };
-      const destination = fromPath ?? roleRoutes[user.role] ?? "/patient";
+      const destination = fromPath?.startsWith("/" + user.role + "/")
+        ? fromPath
+        : (roleRoutes[user.role] ?? "/patient");
       router.push(destination);
     } catch (err: unknown) {
       const message =
@@ -105,7 +130,7 @@ function LoginForm() {
     <motion.div
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
-      className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-8 rounded-3xl w-full max-w-md shadow-2xl relative overflow-hidden"
+      className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 sm:p-8 rounded-3xl w-full max-w-md shadow-2xl relative overflow-hidden"
     >
       {/* Gradient header bar */}
       <div className="absolute top-0 left-0 right-0 h-1.5 bg-linear-to-r from-medical-500 to-indigo-500" />
@@ -125,10 +150,12 @@ function LoginForm() {
       {/* Demo account buttons */}
       <div className="mb-5">
         <p className="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-2 text-center">
-          Try a demo account
+          {preferred
+            ? preferred.label + " ready · Sign in below"
+            : "Try a demo account"}
         </p>
-        <div className="grid grid-cols-2 gap-2">
-          {DEMO_ACCOUNTS.map((demo) => {
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          {demos.map((demo) => {
             const Icon = demo.icon;
             return (
               <button

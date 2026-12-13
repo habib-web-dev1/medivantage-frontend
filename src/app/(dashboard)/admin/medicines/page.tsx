@@ -26,7 +26,7 @@ export default function AdminMedicinesPage() {
   const [showForm, setShowForm] = useState(false);
   const [editing, setEditing] = useState<Medicine | null>(null);
 
-  const { data, isLoading } = useQuery<MedicinesResponse>({
+  const { data, isLoading, isError, refetch } = useQuery<MedicinesResponse>({
     queryKey: ["admin-medicines"],
     queryFn: () =>
       apiClient
@@ -44,11 +44,17 @@ export default function AdminMedicinesPage() {
     resolver: zodResolver(medicineSchema),
   });
 
+  const refreshCatalogue = () => {
+    for (const key of ["admin-medicines", "admin-stats", "medicines", "medicine"]) {
+      void qc.invalidateQueries({ queryKey: [key] });
+    }
+  };
+
   const createMutation = useMutation({
     mutationFn: (d: MedicineApiPayload) =>
       apiClient.post("/admin/medicines", d),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["admin-medicines"] });
+      refreshCatalogue();
       setShowForm(false);
       reset();
     },
@@ -58,15 +64,16 @@ export default function AdminMedicinesPage() {
     mutationFn: ({ id, data }: { id: string; data: MedicineApiPayload }) =>
       apiClient.put(`/admin/medicines/${id}`, data),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["admin-medicines"] });
+      refreshCatalogue();
       setEditing(null);
+      setShowForm(false);
       reset();
     },
   });
 
   const deleteMutation = useMutation({
     mutationFn: (id: string) => apiClient.delete(`/admin/medicines/${id}`),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["admin-medicines"] }),
+    onSuccess: () => refreshCatalogue(),
   });
 
   const onSubmit = (d: MedicineInput) => {
@@ -135,7 +142,7 @@ export default function AdminMedicinesPage() {
             <h2 className="font-bold text-sm">
               {editing ? "Edit Medicine" : "New Medicine"}
             </h2>
-            <button onClick={() => setShowForm(false)}>
+            <button aria-label="Close medicine form" onClick={() => setShowForm(false)}>
               <X className="w-4 h-4 text-slate-400" />
             </button>
           </div>
@@ -155,7 +162,7 @@ export default function AdminMedicinesPage() {
                     : ""
                 }
               >
-                <label className="text-[10px] font-black uppercase text-slate-400 tracking-wider block mb-1 capitalize">
+                <label htmlFor={f} className="text-[10px] font-black uppercase text-slate-400 tracking-wider block mb-1 capitalize">
                   {f.replace(/([A-Z])/g, " $1")}
                 </label>
                 {f === "description" ||
@@ -163,13 +170,13 @@ export default function AdminMedicinesPage() {
                 f === "sideEffects" ||
                 f === "precautions" ? (
                   <textarea
-                    {...register(f)}
+                    id={f} {...register(f)}
                     rows={2}
                     className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-blue-500 transition resize-none"
                   />
                 ) : (
                   <input
-                    {...register(f)}
+                    id={f} {...register(f)}
                     type={f === "price" || f === "stock" ? "number" : "text"}
                     step={f === "price" ? "0.01" : undefined}
                     className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-blue-500 transition"
@@ -204,10 +211,21 @@ export default function AdminMedicinesPage() {
         </div>
       )}
 
-      {isLoading ? (
+      {(createMutation.isError ||
+        updateMutation.isError ||
+        deleteMutation.isError) && (
+        <p role="alert" className="text-sm text-red-600">
+          Change failed. Please retry.
+        </p>
+      )}
+      {isError ? (
+        <button className="min-h-11 underline" onClick={() => refetch()}>
+          Unable to load medicines. Retry
+        </button>
+      ) : isLoading ? (
         <SkeletonTable rows={6} />
       ) : (
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden">
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-x-auto">
           <table className="w-full text-sm">
             <thead className="bg-slate-50 dark:bg-slate-950 border-b border-slate-200 dark:border-slate-800">
               <tr>
@@ -229,6 +247,9 @@ export default function AdminMedicinesPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+              {medicines.length === 0 && (
+                <tr><td colSpan={6} className="p-6 text-center">No medicines in the catalogue yet.</td></tr>
+              )}
               {medicines.map((med) => (
                 <tr
                   key={med._id}
@@ -252,13 +273,13 @@ export default function AdminMedicinesPage() {
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-2">
                       <button
-                        onClick={() => openEdit(med)}
+                        aria-label={"Edit " + med.brandName} onClick={() => openEdit(med)}
                         className="p-1.5 text-blue-500 hover:bg-blue-50 dark:hover:bg-blue-500/10 rounded-lg transition"
                       >
                         <Pencil className="w-3.5 h-3.5" />
                       </button>
                       <button
-                        onClick={() => deleteMutation.mutate(med._id)}
+                        aria-label={"Delete " + med.brandName} onClick={() => { if (window.confirm("Delete " + med.brandName + "?")) deleteMutation.mutate(med._id); }}
                         disabled={deleteMutation.isPending}
                         className="p-1.5 text-red-500 hover:bg-red-50 dark:hover:bg-red-500/10 rounded-lg transition disabled:opacity-50"
                       >

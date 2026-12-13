@@ -31,7 +31,7 @@
 }
 
 /* ── Dark mode — toggled on <html class="dark"> ───────────────────────────── */
-@variant dark (&:where(.dark, .dark *));
+@custom-variant dark (&:where(.dark, .dark *));
 
 /* ── Base styles ──────────────────────────────────────────────────────────── */
 @layer base {
@@ -70,4 +70,13 @@
     );
     background-size: 200% 100%;
   }
+}
+
+.mv-home {
+  background: radial-gradient(ellipse at 76% 16%, #0ea5e91c, transparent 46%);
+}
+button:not(:disabled) { cursor: pointer; }
+:focus-visible { outline: 3px solid #0284c7; outline-offset: 3px; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
 }

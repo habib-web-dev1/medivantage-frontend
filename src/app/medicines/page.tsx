@@ -1,6 +1,7 @@
 "use client";
+import { useDirectory } from "@/hooks/useDirectory";
 
-import React, { useState } from "react";
+import React, { Suspense } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { motion } from "framer-motion";
 import {
@@ -38,9 +39,16 @@ const CATEGORIES = [
 ];
 
 export default function MedicinesDirectory() {
-  const [search, setSearch] = useState("");
-  const [category, setCategory] = useState("All");
-  const [page, setPage] = useState(1);
+  return (
+    <Suspense>
+      <Directory />
+    </Suspense>
+  );
+}
+
+function Directory() {
+  const { search, category, page, setSearch, setCategory, setPage, clear } =
+    useDirectory();
 
   const { data, isLoading, isError, refetch } = useQuery<MedicinesResponse>({
     queryKey: ["medicines", search, category, page],
@@ -58,12 +66,10 @@ export default function MedicinesDirectory() {
 
   const handleSearchChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setSearch(e.target.value);
-    setPage(1);
   };
 
   const handleCategoryChange = (cat: string) => {
     setCategory(cat);
-    setPage(1);
   };
 
   return (
@@ -78,6 +84,14 @@ export default function MedicinesDirectory() {
         </p>
       </div>
 
+      {(search || category !== "All" || page > 1) && (
+        <button
+          onClick={clear}
+          className="min-h-11 text-sm font-semibold underline"
+        >
+          Clear filters
+        </button>
+      )}
       {/* Search + Category Filters */}
       <div className="flex flex-col sm:flex-row gap-3">
         <div className="relative flex-1">
@@ -200,7 +214,7 @@ export default function MedicinesDirectory() {
           {pagination && pagination.pages > 1 && (
             <div className="flex items-center justify-center gap-2 pt-4">
               <button
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                onClick={() => setPage(page - 1)}
                 disabled={page === 1}
                 className="p-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 disabled:opacity-40 hover:border-medical-400 transition"
                 aria-label="Previous page"
@@ -224,9 +238,7 @@ export default function MedicinesDirectory() {
                 );
               })}
               <button
-                onClick={() =>
-                  setPage((p) => Math.min(pagination.pages, p + 1))
-                }
+                onClick={() => setPage(page + 1)}
                 disabled={page === pagination.pages}
                 className="p-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 disabled:opacity-40 hover:border-medical-400 transition"
                 aria-label="Next page"

@@ -1,6 +1,6 @@
 "use client";
 import React from "react";
-import { useForm } from "react-hook-form";
+import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { motion } from "framer-motion";
 import {
@@ -24,6 +24,10 @@ interface RegisterResponse {
   data: UserType;
 }
 
+function rememberRole(role: string) {
+  document.cookie = `medivantage-role=${role}; path=/; SameSite=Lax`;
+}
+
 export default function RegisterPage() {
   const router = useRouter();
   const { setAccessToken, setUser } = useAuthStore();
@@ -31,7 +35,7 @@ export default function RegisterPage() {
   const {
     register,
     handleSubmit,
-    watch,
+    control,
     setValue,
     formState: { errors, isSubmitting },
     setError,
@@ -40,7 +44,7 @@ export default function RegisterPage() {
     defaultValues: { role: "patient" },
   });
 
-  const selectedRole = watch("role");
+  const selectedRole = useWatch({ control, name: "role" });
 
   const onSubmit = async (data: RegisterInput) => {
     const {
@@ -91,7 +95,7 @@ export default function RegisterPage() {
       const { accessToken, data: user } = res.data;
       setAccessToken(accessToken);
       setUser(user);
-      document.cookie = `medivantage-role=${user.role}; path=/; SameSite=Lax`;
+      rememberRole(user.role);
       const roleRoutes: Record<string, string> = {
         patient: "/patient",
         doctor: "/doctor",

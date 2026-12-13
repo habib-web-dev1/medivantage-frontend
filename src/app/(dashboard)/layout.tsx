@@ -1,4 +1,5 @@
 "use client";
+import { signOut } from "@/lib/signOut";
 import { useEffect, useCallback } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import Link from "next/link";
@@ -28,7 +29,6 @@ export default function DashboardLayout({
   const router = useRouter();
   const pathname = usePathname();
   const user = useAuthStore((s) => s.user);
-  const clearAuth = useAuthStore((s) => s.clearAuth);
   const { notifications, unreadCount, addNotification, markAllRead } =
     useNotifications();
 
@@ -42,14 +42,14 @@ export default function DashboardLayout({
   useSocket(handleNotification);
 
   useEffect(() => {
-    if (!user) router.push("/login");
-  }, [user, router]);
+    // The initial server snapshot can be empty while the browser already has a user.
+    if (!user && !useAuthStore.getState().user) {
+      router.replace("/login?from=" + encodeURIComponent(pathname + window.location.search));
+    }
+  }, [user, router, pathname]);
 
-  const handleLogout = () => {
-    clearAuth();
-    document.cookie = "medivantage-role=; path=/; max-age=0";
-    router.push("/login");
-  };
+  if (!user) return null;
+  const isDemo = typeof window !== "undefined" && sessionStorage.getItem("demoVisitor") === user.id;
 
   const patientLinks = [
     { href: "/patient", label: "Overview", icon: LayoutDashboard },
@@ -112,7 +112,7 @@ export default function DashboardLayout({
   return (
     <div className="flex min-h-screen bg-slate-50 dark:bg-slate-950">
       {/* Sidebar */}
-      <aside className="w-64 bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 flex flex-col fixed h-full z-40">
+      <aside className="hidden lg:flex w-64 bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 flex-col fixed inset-y-0 z-40">
         {/* Logo */}
         <div className="p-5 border-b border-slate-100 dark:border-slate-800">
           <Link href="/" className="flex items-center gap-2.5">
@@ -191,7 +191,7 @@ export default function DashboardLayout({
         {/* Footer */}
         <div className="p-3 border-t border-slate-100 dark:border-slate-800">
           <button
-            onClick={handleLogout}
+            onClick={signOut}
             className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-semibold text-red-500 hover:bg-red-50 dark:hover:bg-red-500/10 transition"
           >
             <LogOut className="w-4 h-4 shrink-0" />
@@ -201,7 +201,7 @@ export default function DashboardLayout({
       </aside>
 
       {/* Main content */}
-      <main className="flex-1 ml-64 min-h-screen flex flex-col">
+      <div className="min-w-0 flex-1 lg:ml-64 min-h-screen flex flex-col">
         {/* Top bar */}
         <header className="sticky top-0 z-30 bg-white/80 dark:bg-slate-900/80 backdrop-blur border-b border-slate-200 dark:border-slate-800 px-6 py-3 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2">
@@ -220,8 +220,37 @@ export default function DashboardLayout({
           </div>
         </header>
 
-        <div className="flex-1 p-6">{children}</div>
-      </main>
+        <nav
+          aria-label="Dashboard"
+          className="flex flex-wrap gap-1 border-b border-slate-200 p-2 dark:border-slate-800 lg:hidden"
+        >
+          {[{ href: "/", label: "Home" }, ...links].map(({ href, label }) => (
+            <Link
+              key={href}
+              href={href}
+              aria-current={pathname === href ? "page" : undefined}
+              className="grid min-h-11 place-items-center rounded-lg px-3 text-sm font-semibold aria-[current=page]:bg-sky-700 aria-[current=page]:text-white"
+            >
+              {label}
+            </Link>
+          ))}
+          <button
+            onClick={signOut}
+            className="min-h-11 px-3 text-sm font-semibold"
+          >
+            Sign out
+          </button>
+        </nav>
+        {isDemo && (
+          <div className="flex flex-wrap items-center justify-between gap-2 bg-sky-50 px-5 py-2 text-sm text-sky-900 dark:bg-sky-950 dark:text-sky-100">
+            <span>Shared demo · Use fictional information only</span>
+            <Link className="inline-flex min-h-11 items-center font-semibold underline" href={user.role === "patient" ? "/login?demo=doctor" : "/login?demo=patient"}>
+              {user.role === "patient" ? "See the doctor view" : "See the patient view"}
+            </Link>
+          </div>
+        )}
+        <div className="min-w-0 flex-1 p-3 sm:p-6">{children}</div>
+      </div>
     </div>
   );
 }
